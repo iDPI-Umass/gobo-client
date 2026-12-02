@@ -15,7 +15,8 @@ const GOBOClient = async function ( options ) {
     options.base = options.base.slice( 0, -1 );
   }
 
-  if (typeof window === "undefined") {
+  if ( typeof window === "undefined" ) {
+    options.fetch ??= globalThis.fetch;
     if ( options.fetch == null ) {
       throw new Error( "window.fetch is not available and no replacement is specified." );
     }

@@ -1,16 +1,15 @@
+import { randomBytes } from "node:crypto";
 import FS from "node:fs/promises";
 import Path from "node:path";
-import fetch from "node-fetch";
 import YAML from "js-yaml";
 import AJV from "ajv"
 import assert from "./assert.js";
 import amen from "@dashkite/amen";
-import { confidential } from "panda-confidential";
-import { getSecret } from "@dashkite/dolores/secrets";
+import { Ensemble } from "ensemble";
 import getGOBOClient from "../src/index.js";
 
 const { test } = amen;
-const Confidential = confidential();
+const secretsManager = new Ensemble.SecretsManager();
 const ajv = new AJV();
 
 
@@ -33,12 +32,12 @@ const getToken = async function () {
     },
     body: JSON.stringify({ 
       grant_type: "password",
-      username: await getSecret("gobo-client-login-test/email"),
-      password: await getSecret("gobo-client-login-test/password"),
+      username: await secretsManager.getSecret("gobo-client-login-test/email"),
+      password: await secretsManager.getSecret("gobo-client-login-test/password"),
       audience: "https://gobo.social/api",
       scope: "admin general",
-      client_id: await getSecret("gobo-client-login-test/client-id"),
-      client_secret: await getSecret("gobo-client-login-test/client-secret") 
+      client_id: await secretsManager.getSecret("gobo-client-login-test/client-id"),
+      client_secret: await secretsManager.getSecret("gobo-client-login-test/client-secret") 
     })
   });
   
@@ -94,11 +93,30 @@ const target = function ( name, value ) {
   }
 };
 
-const random = async function ( config = {} ) {
-  const { length = 16, encoding = "base36" } = config
+const encodeBytes = function ( bytes, encoding ) {
+  if ( bytes.length === 0 ) {
+    return "";
+  }
 
-  return Confidential.convert({ from: "bytes", to: encoding }, 
-    await Confidential.randomBytes(length) );
+  if ( encoding === "base36" ) {
+    let leadingZeros = "";
+    for ( const byte of bytes ) {
+      if ( byte === 0 ) {
+        leadingZeros += "0";
+      } else {
+        break;
+      }
+    }
+    const value = BigInt( `0x${ bytes.toString( "hex" ) }` );
+    return value === 0n ? leadingZeros : `${ leadingZeros }${ value.toString( 36 ) }`;
+  }
+
+  return bytes.toString( encoding );
+};
+
+const random = async function ( config = {} ) {
+  const { length = 16, encoding = "base36" } = config;
+  return encodeBytes( randomBytes( length ), encoding );
 };
 
 const now = function () {

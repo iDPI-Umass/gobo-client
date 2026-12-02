@@ -1,11 +1,13 @@
+import FS from "node:fs/promises";
 import Path from "node:path";
+import Handlebars from "handlebars";
+import { Ensemble } from "ensemble";
 import * as Text from "@dashkite/joy/text";
 import * as Type from "@dashkite/joy/type";
-import * as Route53 from "@dashkite/dolores/route53";
-import * as CF from "@dashkite/dolores/stack";
-import * as Distro from "@dashkite/dolores/cloudfront";
-import _Templates from "@dashkite/template";
-const Templates = _Templates.default;
+
+const route53 = new Ensemble.Route53();
+const cloudformation = new Ensemble.CloudFormation();
+const cloudfront = new Ensemble.CloudFront();
 
 
 const getStackName = function ( config ) {
@@ -37,6 +39,17 @@ const awsCase = function ( string ) {
   string = Text.camelCase( string );
   string = Text.capitalize( string );
   return string;
+};
+
+const renderCloudFrontTemplate = async function ( options ) {
+  const handlebars = Handlebars.create();
+  handlebars.registerHelper({ awsCase });
+
+  const templatePath = Path.resolve( "tasks", "edge", "templates", "cloudfront.yaml.hbs" );
+  const templateSource = await FS.readFile( templatePath, "utf8" );
+  const renderTemplate = handlebars.compile( templateSource );
+
+  return renderTemplate( options );
 };
 
 const getAliases = function ( aliases ) {
@@ -72,7 +85,7 @@ const getOrigins = function ( origins ) {
   }
 
   return results;
-}
+};
 
 const getCertificateAliases = function ( aliases ) {
   const result = {};
@@ -92,7 +105,7 @@ const getDNSEntries = async function ( aliases ) {
     if ( result[ tld ] == null ) {
       result[ tld ] = {
         tld: tld,
-        zone: await Route53.getHostedZoneID( tld ),
+        zone: await route53.resolveHostedZoneId({ domain: tld }),
         aliases: []
       };
     }
@@ -133,9 +146,6 @@ const getCache = function ( edge ) {
 
 
 const deploy = async function ( config ) {
-  const templates = Templates.create( Path.resolve( "tasks", "edge", "templates" ));
-  templates._.h.registerHelper({ awsCase });
-
   let name, namespace, environment, edge, aliases, origins;
 
   edge = config.edge;
@@ -159,30 +169,30 @@ const deploy = async function ( config ) {
     certificate: {
       verification: edge.certificate.verification,
       aliases: getCertificateAliases( aliases )
-    }, 
+    },
     origins: origins,
     description: getDescription({ namespace, environment, edge })
   };
 
-  const yaml = await templates.render( "cloudfront.yaml", options );
-  await CF.deployStack( getStackName(config), yaml );
+  const yaml = await renderCloudFrontTemplate( options );
+  await cloudformation.deployStack( getStackName( config ), yaml );
 };
 
 const teardown = async function ( config ) {
   const name = getStackName( config );
-  await CF.deleteStack( name );
+  await cloudformation.deleteStack( name );
 };
 
 
 const invalidate = async function ( config ) {
-  await Distro.invalidatePaths({
+  await cloudfront.invalidatePaths({
     domain: config.edge.aliases[0],
     paths: [ "/*" ]
   });
-}
+};
 
 export {
   deploy,
   teardown,
   invalidate
-}
+};

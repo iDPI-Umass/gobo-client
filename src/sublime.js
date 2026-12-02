@@ -36,14 +36,14 @@ class Sublime {
     }
 
     
-    let fetch;
-    if (typeof window === "undefined") {
-      fetch = this.fetch;
+    let fetchImpl;
+    if ( typeof window === "undefined" ) {
+      fetchImpl = this.fetch ?? globalThis.fetch;
     } else {
-      fetch = window.fetch;
+      fetchImpl = window.fetch;
     }
   
-    return this.response = await fetch( this.url, {
+    return this.response = await fetchImpl( this.url, {
       mode: "cors",
       redirect: "follow",
       method: this.method,
@@ -97,7 +97,9 @@ Meta.mixin(Sublime.prototype, [
     },
     body: function () {
       if ( this._body == null ) {
-        if ( Type.isObject(this._.content) ) {
+        if ( typeof this._.content?.getBuffer === "function" ) {
+          this._body = this._.content.getBuffer();
+        } else if ( Type.isObject(this._.content) ) {
           this._body = JSON.stringify( this._.content );
         } else {
           this._body = this._.content;

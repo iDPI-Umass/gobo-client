@@ -1,7 +1,8 @@
 import FS from "node:fs/promises";
 import Path from "node:path";
-import fetch from "node-fetch";
-import * as Secret from "@dashkite/dolores/secrets";
+import { Ensemble } from "ensemble";
+
+const secretsManager = new Ensemble.SecretsManager();
 
 const getManagementToken = async function ( bundle ) {
   const url = `${ bundle.tenant }/oauth/token`;
@@ -54,7 +55,7 @@ const putTemplate = async function ({ bundle, token, template }) {
 
 
 const updateLogin = async function ( config ) {
-  const secret = await Secret.getSecret( config.auth0Login.bundle );
+  const secret = await secretsManager.getSecret( config.auth0Login.bundle );
   if ( secret == null ) {
     throw new Error( "the secret bundle specified in auth0Login.bundle is not found" );
   }
